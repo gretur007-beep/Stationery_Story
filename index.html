@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
@@ -5591,8 +5591,9 @@ var qrcode = function() {
               </div>
               <div id="inManualLabelBox" class="inbound-label-box">
                 <div class="inbound-label-head">
-                  <span style="font-size:12px; font-weight:800; color:var(--accent-brand); text-transform:uppercase; letter-spacing:0.05em;">Label Barcode Barang</span>
+                  <span style="font-size:12px; font-weight:800; color:var(--accent-brand); text-transform:uppercase; letter-spacing:0.05em;">Label Barcode / QR Barang</span>
                   <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <select class="select" data-label-type aria-label="Jenis kode label" style="width:auto; min-height:40px; padding:7px 10px; font-size:0.83rem;"><option value="barcode">Barcode batang</option><option value="qr">QR Code</option></select>
                     <button type="button" id="btnInboundManualDownloadPng" class="btn btn-sm">⬇ Unduh PNG</button>
                     <button type="button" id="btnInboundManualOpenLabel" class="btn btn-primary btn-sm">🏷 Buat / Cetak Label</button>
                   </div>
@@ -6029,8 +6030,9 @@ var qrcode = function() {
       </div>
       <div id="mItemLabelBox" class="inbound-label-box">
         <div class="inbound-label-head">
-          <span style="font-size:12px; font-weight:800; color:var(--accent-brand); text-transform:uppercase; letter-spacing:0.05em;">Preview Label Barcode</span>
+          <span style="font-size:12px; font-weight:800; color:var(--accent-brand); text-transform:uppercase; letter-spacing:0.05em;">Preview Label Barcode / QR</span>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <select class="select" data-label-type aria-label="Jenis kode label" style="width:auto; min-height:40px; padding:7px 10px; font-size:0.83rem;"><option value="barcode">Barcode batang</option><option value="qr">QR Code</option></select>
             <button type="button" id="btnMasterItemDownloadPng" class="btn btn-sm">⬇ Unduh PNG</button>
             <button type="button" id="btnMasterItemPrintLabel" class="btn btn-sm">🖨 Cetak Label</button>
           </div>
@@ -6374,7 +6376,7 @@ var qrcode = function() {
       </div>
       <div class="field">
         <label for="labelModalType">Jenis Kode pada Label</label>
-        <select id="labelModalType" class="select">
+        <select id="labelModalType" class="select" data-label-type>
           <option value="barcode">Barcode batang (Code 128)</option>
           <option value="qr">QR Code</option>
         </select>
@@ -6452,7 +6454,7 @@ const STORAGE_KEY_PREFS = 'sim_inv_a11y_prefs_v1';
 const STORAGE_KEY_GAS_URL = 'sim_inv_gas_url_v1';
 const STORAGE_KEY_GAS_TOKEN = 'sim_inv_gas_token_v1';
 // Opsional: isi URL Web App (berakhiran /exec) agar langsung terhubung tanpa mengetik di aplikasi.
-const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycby50Ta8tOT1K0uNVclBL-yBh9qnm7U3lPwJnzMBfrG1zUrmqoycawvTvbV9zqnFnJJN_A/exec';
+const DEFAULT_GAS_URL = '';
 // true bila halaman ini disajikan langsung oleh Apps Script (HtmlService).
 const IS_GAS_HOSTED = Boolean(window.google && window.google.script && window.google.script.run);
 
@@ -10618,8 +10620,25 @@ function renderCodeGraphic(codeText, type, barHeight = 46) {
   return type === 'qr' ? buildQrSvgMarkup(codeText) : buildBarcodeSvgMarkup(codeText, barHeight);
 }
 
+let labelTypePref = 'barcode';
+try { if (localStorage.getItem('sim_inv_label_type') === 'qr') labelTypePref = 'qr'; } catch (_) { /* penyimpanan browser tidak tersedia */ }
+
+/** Jenis kode label (barcode / qr): satu pengaturan untuk modal, form master, dan Barang Masuk. */
 function labelTypeNow() {
-  return $('labelModalType')?.value === 'qr' ? 'qr' : 'barcode';
+  return labelTypePref === 'qr' ? 'qr' : 'barcode';
+}
+
+function syncLabelTypeSelects() {
+  document.querySelectorAll('select[data-label-type]').forEach((s) => { s.value = labelTypeNow(); });
+}
+
+function setLabelType(t) {
+  labelTypePref = t === 'qr' ? 'qr' : 'barcode';
+  try { localStorage.setItem('sim_inv_label_type', labelTypePref); } catch (_) { /* abaikan */ }
+  syncLabelTypeSelects();
+  renderBarcodeLabelModalPreview();
+  renderInboundManualLabelPreview();
+  updateMasterItemBarcodePreview();
 }
 
 function renderBarcodeLabelCardHtml(namaBarang, kodeBarang, extraClass = '', type = 'barcode') {
@@ -10640,7 +10659,7 @@ function renderInboundManualLabelPreview() {
     box.innerHTML = '<div class="empty-state" style="padding:10px;">Pilih barang untuk membuat label barcode.</div>';
     return;
   }
-  box.innerHTML = renderBarcodeLabelCardHtml(item.nama, item.kode_barang);
+  box.innerHTML = renderBarcodeLabelCardHtml(item.nama, item.kode_barang, '', labelTypeNow());
 }
 
 function updateMasterItemBarcodePreview() {
@@ -10648,7 +10667,7 @@ function updateMasterItemBarcodePreview() {
   if (!box) return;
   const nama = ($('mItemNama')?.value || '').trim() || 'Nama Barang Baru';
   const kode = ($('mItemKode')?.value || '').trim().toUpperCase() || 'ATK-000';
-  box.innerHTML = renderBarcodeLabelCardHtml(nama, kode);
+  box.innerHTML = renderBarcodeLabelCardHtml(nama, kode, '', labelTypeNow());
 }
 
 function openBarcodeLabelModal(itemId = null, qty = 1, customOverride = null) {
@@ -10690,18 +10709,67 @@ function printBarcodeLabelSheet() {
   window.print();
 }
 
-function downloadBarcodeLabelPng(namaBarang, kodeBarang) {
+/** Gambar QR (kode SKU) ke canvas: modul persegi tajam, quiet zone 2 modul. */
+function drawQrOnCanvas(ctx, codeText, x, y, size) {
+  const qr = qrcode(0, 'M');
+  qr.addData(codeText);
+  qr.make();
+  const n = qr.getModuleCount();
+  const quiet = 2;
+  const cell = Math.max(1, Math.floor(size / (n + quiet * 2)));
+  const total = cell * (n + quiet * 2);
+  const ox = x + Math.floor((size - total) / 2);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(ox, y, total, total);
+  ctx.fillStyle = '#000000';
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (qr.isDark(r, c)) ctx.fillRect(ox + (c + quiet) * cell, y + (r + quiet) * cell, cell, cell);
+    }
+  }
+}
+
+function downloadBarcodeLabelPng(namaBarang, kodeBarang, type) {
+  const kind = ((type || labelTypeNow()) === 'qr' && typeof qrcode === 'function') ? 'qr' : 'barcode';
   const safeName = String(namaBarang || '').trim() || 'Nama Barang';
   const safeCode = sanitizeBarcodeValue(String(kodeBarang || '').trim().toUpperCase());
-  const patterns = encodeCode128B(safeCode);
-  const quietZone = 12;
-  let totalModules = quietZone * 2;
-  patterns.forEach((p) => { for (const ch of p) totalModules += Number(ch); });
+  const nameFont = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
 
-  const modPx = Math.max(3, Math.floor(540 / totalModules));
-  const barAreaW = totalModules * modPx;
-  const canvasW = Math.max(460, barAreaW + 64);
-  const canvasH = 260;
+  let patterns = null;
+  let modPx = 0;
+  let barAreaW = 0;
+  const quietZone = 12;
+  let canvasW = 460;
+  if (kind === 'barcode') {
+    patterns = encodeCode128B(safeCode);
+    let totalModules = quietZone * 2;
+    patterns.forEach((p) => { for (const ch of p) totalModules += Number(ch); });
+    modPx = Math.max(3, Math.floor(540 / totalModules));
+    barAreaW = totalModules * modPx;
+    canvasW = Math.max(460, barAreaW + 64);
+  }
+
+  const measure = document.createElement('canvas').getContext('2d');
+  measure.font = nameFont;
+  const maxTextW = canvasW - 48;
+  const words = safeName.split(/\s+/);
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    const test = cur ? `${cur} ${w}` : w;
+    if (measure.measureText(test).width > maxTextW && cur) {
+      lines.push(cur);
+      cur = w;
+    } else {
+      cur = test;
+    }
+  }
+  if (cur) lines.push(cur);
+  const displayLines = lines.slice(0, 2);
+
+  const graphicTop = displayLines.length === 1 ? 82 : 96;
+  const graphicH = kind === 'qr' ? 190 : 104;
+  const canvasH = kind === 'qr' ? graphicTop + graphicH + 56 : 260;
 
   const canvas = document.createElement('canvas');
   canvas.width = canvasW;
@@ -10719,43 +10787,29 @@ function downloadBarcodeLabelPng(namaBarang, kodeBarang) {
   ctx.fillStyle = '#0F172A';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
-
-  const maxTextW = canvasW - 48;
-  const words = safeName.split(/\s+/);
-  const lines = [];
-  let cur = '';
-  for (const w of words) {
-    const test = cur ? `${cur} ${w}` : w;
-    if (ctx.measureText(test).width > maxTextW && cur) {
-      lines.push(cur);
-      cur = w;
-    } else {
-      cur = test;
-    }
-  }
-  if (cur) lines.push(cur);
-  const displayLines = lines.slice(0, 2);
+  ctx.font = nameFont;
   const startTextY = displayLines.length === 1 ? 48 : 36;
   displayLines.forEach((ln, idx) => ctx.fillText(ln, canvasW / 2, startTextY + idx * 26));
 
-  const barTop = displayLines.length === 1 ? 82 : 96;
-  const barHeight = 104;
-  let curX = Math.floor((canvasW - barAreaW) / 2) + quietZone * modPx;
-  ctx.fillStyle = '#000000';
-  for (const pat of patterns) {
-    for (let i = 0; i < pat.length; i++) {
-      const w = Number(pat[i]) * modPx;
-      if (i % 2 === 0) ctx.fillRect(curX, barTop, w, barHeight);
-      curX += w;
+  if (kind === 'qr') {
+    drawQrOnCanvas(ctx, safeCode, Math.floor((canvasW - graphicH) / 2), graphicTop, graphicH);
+  } else {
+    let curX = Math.floor((canvasW - barAreaW) / 2) + quietZone * modPx;
+    ctx.fillStyle = '#000000';
+    for (const pat of patterns) {
+      for (let i = 0; i < pat.length; i++) {
+        const w = Number(pat[i]) * modPx;
+        if (i % 2 === 0) ctx.fillRect(curX, graphicTop, w, graphicH);
+        curX += w;
+      }
     }
   }
 
   ctx.font = '700 20px "JetBrains Mono", monospace';
   ctx.fillStyle = '#0F172A';
-  ctx.fillText(safeCode, canvasW / 2, barTop + barHeight + 26);
+  ctx.fillText(safeCode, canvasW / 2, graphicTop + graphicH + 26);
 
-  const fileName = `Label_${safeCode.replace(/[^a-zA-Z0-9_-]/g, '_')}.png`;
+  const fileName = `${kind === 'qr' ? 'Label-QR' : 'Label'}_${safeCode.replace(/[^a-zA-Z0-9_-]/g, '_')}.png`;
   if (canvas.toBlob) {
     canvas.toBlob((blob) => {
       if (blob) triggerBlobDownload(blob, fileName);
@@ -10766,7 +10820,7 @@ function downloadBarcodeLabelPng(namaBarang, kodeBarang) {
     a.download = fileName;
     a.click();
   }
-  showToast(`Gambar label ${safeCode} diunduh.`, 'success');
+  showToast(`Gambar label ${kind === 'qr' ? 'QR ' : ''}${safeCode} diunduh.`, 'success');
 }
 
 let labelScannerStream = null;
@@ -11244,7 +11298,8 @@ function initEvents() {
   $('scanManualCodeInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); handleScannedLabelCode($('scanManualCodeInput').value); }
   });
-  $('labelModalType').addEventListener('change', renderBarcodeLabelModalPreview);
+  document.querySelectorAll('select[data-label-type]').forEach((s) => s.addEventListener('change', () => setLabelType(s.value)));
+  syncLabelTypeSelects();
   $('scanBarcodeModal').addEventListener('click', (e) => { if (e.target === $('scanBarcodeModal')) closeModal('scanBarcodeModal'); });
   $('barcodeLabelModal').addEventListener('click', (e) => { if (e.target === $('barcodeLabelModal')) closeModal('barcodeLabelModal'); });
   $('labelModalItemSelect').addEventListener('change', () => {
